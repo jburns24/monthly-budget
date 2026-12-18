@@ -1,6 +1,9 @@
+import { sha256 } from 'js-sha256'
+
 /**
  * PKCE (Proof Key for Code Exchange) utilities for OAuth 2.0 authorization code flow.
- * Uses the Web Crypto API for all cryptographic operations.
+ * Uses the Web Crypto API when available, falling back to js-sha256 when crypto.subtle
+ * is unavailable (e.g. non-Secure Contexts).
  */
 
 function base64urlEncode(buffer: ArrayBuffer): string {
@@ -29,7 +32,11 @@ export function generateCodeVerifier(): string {
 export async function generateCodeChallenge(verifier: string): Promise<string> {
   const encoder = new TextEncoder()
   const data = encoder.encode(verifier)
-  const digest = await crypto.subtle.digest('SHA-256', data)
+  const subtle = globalThis.crypto?.subtle
+  const digest =
+    typeof subtle?.digest === 'function'
+      ? await subtle.digest('SHA-256', data)
+      : sha256.arrayBuffer(data)
   return base64urlEncode(digest)
 }
 
