@@ -1,14 +1,47 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Box, Button, Container, Flex, Heading, Text, VStack } from '@chakra-ui/react'
 import { generateCodeVerifier, generateCodeChallenge, generateState } from '../utils/pkce'
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 
+function isLocalHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase()
+  return (
+    lower === 'localhost' ||
+    lower === '127.0.0.1' ||
+    lower === '[::1]' ||
+    lower === '::1' ||
+    lower.endsWith('.localhost')
+  )
+}
+
+function getHttpsRedirectUrl(
+  location: Pick<Location, 'protocol' | 'hostname' | 'href'>
+): string | null {
+  if (location.protocol === 'http:' && !isLocalHostname(location.hostname)) {
+    return location.href.replace(/^http:/i, 'https:')
+  }
+  return null
+}
+
 function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
 
+  useEffect(() => {
+    const httpsUrl = getHttpsRedirectUrl(window.location)
+    if (httpsUrl !== null) {
+      window.location.replace(httpsUrl)
+    }
+  }, [])
+
   const handleSignIn = async (): Promise<void> => {
+    const httpsUrl = getHttpsRedirectUrl(window.location)
+    if (httpsUrl !== null) {
+      window.location.replace(httpsUrl)
+      return
+    }
+
     setIsLoading(true)
     setError(null)
 
