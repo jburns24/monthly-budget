@@ -111,3 +111,34 @@ jobs:
             VITE_GOOGLE_CLIENT_ID=${{ secrets.VITE_GOOGLE_CLIENT_ID }}
             APP_VERSION=${{ needs.extract-component.outputs.version }}
             VITE_APP_VERSION=${{ needs.extract-component.outputs.version }}
+
+      # Runs only after a successful push. Best effort: the image is already published,
+      # so a missing secret or a webhook outage must not fail the release.
+      - name: Notify homelab auto-deploy
+        continue-on-error: true
+        env:
+          HOMELAB_WEBHOOK_KEY: ${{ secrets.HOMELAB_WEBHOOK_KEY }}
+          REPO: ${{ github.repository }}
+          COMPONENT: ${{ needs.extract-component.outputs.component }}
+          VERSION: ${{ needs.extract-component.outputs.version }}
+          TAG: ${{ needs.extract-component.outputs.tag }}
+          IMAGE: ghcr.io/${{ github.repository }}/${{ needs.extract-component.outputs.component }}:${{ needs.extract-component.outputs.version }}
+        run: |
+          if [ -z "$HOMELAB_WEBHOOK_KEY" ]; then
+            echo "HOMELAB_WEBHOOK_KEY is not set; skipping homelab notification"
+            exit 0
+          fi
+
+          jq -n \
+            --arg repo "$REPO" \
+            --arg component "$COMPONENT" \
+            --arg version "$VERSION" \
+            --arg tag "$TAG" \
+            --arg image "$IMAGE" \
+            '{repo: $repo, component: $component, version: $version, tag: $tag, image: $image}' |
+            curl -sS --fail-with-body --max-time 15 \
+              -X POST \
+              -H "Authorization: Bearer $HOMELAB_WEBHOOK_KEY" \
+              -H "Content-Type: application/json" \
+              --data-binary @- \
+              "https://api2.cursor.sh/automations/webhook/bfa9c41c-f60e-5091-aea1-c87ee98325ac"
